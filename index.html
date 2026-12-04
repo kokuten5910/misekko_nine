@@ -315,19 +315,65 @@ function colorForNameIn(list, name) {
 /* =========================================================
    ゲーム定義の encode / decode（UTF-8 安全な base64url）
    ========================================================= */
-function encodeGameDef(def) {
-  var bytes = new TextEncoder().encode(JSON.stringify(def));
+function b64urlEncodeText(text) {
+  var bytes = new TextEncoder().encode(String(text));
   var bin = "";
   bytes.forEach(function (b) { bin += String.fromCharCode(b); });
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function decodeGameDef(s) {
+function b64urlDecodeText(s) {
   var b64 = String(s || "").replace(/-/g, "+").replace(/_/g, "/");
   while (b64.length % 4) b64 += "=";
   var bin = atob(b64);
   var bytes = new Uint8Array(bin.length);
   for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  var def = JSON.parse(new TextDecoder().decode(bytes));
+  return new TextDecoder().decode(bytes);
+}
+var THEME_CODES = { hajimemashite: "h", nenmatsu: "n", inshou: "i" };
+var CODE_THEMES = { h: "hajimemashite", n: "nenmatsu", i: "inshou" };
+function presetCodeForTopics(topics) {
+  var keys = Object.keys(THEMES);
+  for (var k = 0; k < keys.length; k++) {
+    var t = THEMES[keys[k]];
+    if (t.length === topics.length && t.every(function (v, i) { return v === topics[i]; })) return THEME_CODES[keys[k]];
+  }
+  return null;
+}
+/* 短いリンク形式 v2: 「2.モード.お題.メンバー(m…).タイトル(t…)」を . でつなぐ。
+   プリセットお題なら本文を持たないので数文字で済む。カスタムお題の時だけ本文を入れる。 */
+function encodeGameDef(def) {
+  var parts = ["2", def.mode === "impression" ? "i" : "s"];
+  var code = presetCodeForTopics(def.topics || []);
+  if (code) {
+    parts.push(code);
+  } else {
+    parts.push("c");
+    parts.push(b64urlEncodeText(JSON.stringify(def.topics || [])));
+  }
+  if (def.mode === "impression" && def.members && def.members.length) {
+    parts.push("m" + b64urlEncodeText(def.members.join("\n")));
+  }
+  if (def.title && def.title !== APP_NAME) parts.push("t" + b64urlEncodeText(def.title));
+  return parts.join(".");
+}
+function decodeGameDef(s) {
+  s = String(s || "");
+  if (s.indexOf("2.") === 0) {
+    var parts = s.split(".");
+    var mode = parts[1] === "i" ? "impression" : "self";
+    var topics = null, members = [], title = APP_NAME;
+    for (var i = 3; i < parts.length; i++) {
+      var p = parts[i];
+      if (p.charAt(0) === "m") members = b64urlDecodeText(p.slice(1)).split("\n").filter(Boolean);
+      else if (p.charAt(0) === "t") title = b64urlDecodeText(p.slice(1)) || APP_NAME;
+      else if (p) topics = JSON.parse(b64urlDecodeText(p));
+    }
+    if (CODE_THEMES[parts[2]]) topics = THEMES[CODE_THEMES[parts[2]]].slice();
+    if (!Array.isArray(topics) || topics.length !== 9) throw new Error("リンクの内容が読めませんでした");
+    return { v: 2, title: String(title), mode: mode, topics: topics.map(String), members: members.map(String) };
+  }
+  // 旧形式（base64 の JSON）も読めるようにしておく
+  var def = JSON.parse(b64urlDecodeText(s));
   if (!def || !Array.isArray(def.topics) || def.topics.length !== 9) throw new Error("リンクの内容が読めませんでした");
   def.title = String(def.title || APP_NAME);
   def.mode = def.mode === "impression" ? "impression" : "self";
