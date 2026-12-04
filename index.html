@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>みせっこナイン</title>
+<meta name="description" content="みんなで同じ9つのお題に答えて、画像で「せーの、どん！」と見せ合うゲーム。お題は自由に作れます。登録なし・無料、答えはサーバーに送られません。">
+<meta property="og:title" content="みせっこナイン">
+<meta property="og:description" content="9つのお題にみんなで答えて、画像で見せ合おう。お題づくりも自由。登録なし・無料で遊べます。">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<title>みせっこナイン｜お題をみんなで答えて見せ合うゲーム</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
@@ -54,6 +58,9 @@
   .btn.sub.active { background: #FFD6E8; border-color: #E58BB1; color: #4A4458; font-weight: 700; }
   .person-block { grid-column: 1 / -1; background: #fff; border: 2px solid #EFEAF9; border-radius: 20px; padding: 14px; }
   .person-block .p-head { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 10px; }
+  .steps-box { background: #FFF8EC; border: 2px solid #FFE5C9; border-radius: 16px; padding: 12px 14px; margin: 10px 0 14px; }
+  .steps-box .step { display: flex; align-items: center; gap: 8px; font-weight: 700; margin: 4px 0; }
+  .step-no { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #E58BB1; color: #fff; font-size: 13px; flex: none; }
   .layout-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
   .layout-row .btn { flex: 1; margin-top: 0; min-width: 150px; }
   .msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
@@ -163,6 +170,7 @@
   <header class="top">
     <h1>みせっこナイン</h1>
     <p>お題にみんなで答えて、画像で「せーの、どん！」と見せ合おう</p>
+    <p class="note">お題は用意されたセットでも、自分で作ってもOK。作ったゲームのリンクを送るだけで、みんなで遊べます。</p>
   </header>
 
   <!-- ===== 作る人（ホスト）画面 ===== -->
@@ -211,7 +219,8 @@
           <button class="btn" id="copyLinkBtn" type="button">コピー</button>
         </div>
         <div class="msg" id="copyMsg"></div>
-        <button class="btn sub" id="selfPlayBtn" type="button">自分も答える</button>
+        <p class="note">このリンクをグループに送れば、開いた人がそのまま答えられるよ。作った人も参加する時は下のボタンからどうぞ。</p>
+        <button class="btn sub" id="selfPlayBtn" type="button">自分もこのリンクで答える</button>
       </div>
       <div class="howto">
         📖 <b>使い方</b><br>
@@ -220,13 +229,19 @@
         3. 合図を決めて、<b>「せーの、どん！」で一斉に画像を送る</b>。それが公開の瞬間だよ
       </div>
     </div>
-    <p class="note">※ このページは検索に載らないよう noindex を入れてあります。リンクを知っている人だけが開けます（鍵ではありません）。答えはサーバーに送られず、各自のスマホの中で画像になります。</p>
+    <p class="note">※ 登録なし・無料で遊べます。答えはサーバーに送られず、各自のスマホの中で画像になります。参加リンクの中にはお題とメンバー名が入っているので、送る相手は選んでね。</p>
   </div>
 
   <!-- ===== 参加者画面 ===== -->
   <div id="viewPlay" class="hidden">
     <div class="card">
       <h2><span id="playTitle">みせっこナイン</span><span class="phase-badge" id="playModeBadge"></span></h2>
+      <div class="steps-box">
+        <div class="step"><span class="step-no">1</span><span>名前を入れる（選ぶ）</span></div>
+        <div class="step"><span class="step-no">2</span><span>お題に答える</span></div>
+        <div class="step"><span class="step-no">3</span><span>「画像を作る」を押して保存し、合図で一斉にグループへ送る</span></div>
+        <p class="note" style="margin-top:8px;">答えは自動では送られないよ。できた画像を自分で送る形だよ。途中まで書いて閉じても大丈夫。同じリンクを開けば、続きから書けるよ。</p>
+      </div>
       <div id="selfNameBox">
         <label class="lbl" for="myName">名前</label>
         <input type="text" id="myName" placeholder="例）くろちゃん" maxlength="30">
@@ -1543,6 +1558,11 @@ function canvasToBlobP(canvas) {
 function renderImageResults() {
   var box = $("imageResults");
   box.innerHTML = "";
+  if (generatedImages.length) {
+    var guide = el("div", "card");
+    guide.appendChild(el("p", "note", "✅ 画像ができたよ。まだグループには送られていないよ。下のボタンで保存して、みんなの合図で一斉に送ってね。"));
+    box.appendChild(guide);
+  }
   generatedImages.forEach(function (item, idx) {
     var card = el("div", "card img-card");
     card.appendChild(el("h3", null, item.label));
@@ -1556,7 +1576,7 @@ function renderImageResults() {
     saveBtn.addEventListener("click", function () { downloadImage(item); });
     actions.appendChild(saveBtn);
     if (item.canShare) {
-      var shareBtn = el("button", "btn sub", "送る");
+      var shareBtn = el("button", "btn sub", "送る・共有");
       shareBtn.type = "button";
       shareBtn.addEventListener("click", function () { shareImage(item); });
       actions.appendChild(shareBtn);
