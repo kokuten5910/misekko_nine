@@ -803,14 +803,16 @@ function buildAnswerForm() {
       head.appendChild(dot);
       head.appendChild(el("span", null, t + "さんへの回答"));
       block.appendChild(head);
+      var inner = el("div", "grid9");
       currentDef.topics.forEach(function (topic, i) {
-        var wrap = el("div", "target-input");
-        wrap.appendChild(el("div", "topic", topic));
-        wrap.appendChild(makeAnswerInput(i, t, t + "さんへの答え"));
-        wrap.appendChild(buildImageSlot(i, t));
-        addDropZone(wrap, i, t);
-        block.appendChild(wrap);
+        var cell = el("div", "topic-cell");
+        cell.appendChild(el("div", "topic", topic));
+        cell.appendChild(makeAnswerInput(i, t, t + "さんへの答え"));
+        cell.appendChild(buildImageSlot(i, t));
+        addDropZone(cell, i, t);
+        inner.appendChild(cell);
       });
+      block.appendChild(inner);
       grid.appendChild(block);
     });
     return;
