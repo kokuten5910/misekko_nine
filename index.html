@@ -233,10 +233,14 @@
       <label class="lbl" id="answerLabel">9つのお題に答えてね</label>
       <div class="grid9" id="myGrid"></div>
       <button class="btn" id="makeImageBtn">画像を作る</button>
+      <div id="perTargetBox" class="hidden">
+        <p class="note" style="margin-top:14px;">人数が多い時は、1人分ずつでも作れるよ。その人への9件がそろったらボタンが押せるようになるよ。</p>
+        <div id="perTargetBtns"></div>
+      </div>
       <div class="msg" id="playMsg"></div>
       <div class="howto">
         📖 <b>使い方</b><br>
-        答えを全部書いたら「画像を作る」を押して、できた画像を保存してね。
+        答えを書いたら「画像を作る」を押して、できた画像を保存してね。印象モードでは、1人分（9件）がそろえば、その人の画像だけ先に作って送ることもできるよ。
         答えには 📷 ボタンから画像も貼れるよ（入力欄への貼り付けや、ドラッグ＆ドロップでもOK）。
         みんながそろったら、<b>「せーの、どん！」の合図で一斉にグループへ送る</b>のが公開の瞬間だよ。
       </div>
@@ -726,6 +730,7 @@ function showPlay(def, hash) {
   $("answerLabel").textContent = isImp
     ? "9つのお題で、自分以外の全員について答えてね"
     : "9つのお題に答えてね";
+  $("makeImageBtn").textContent = isImp ? "全部の画像を作る" : "画像を作る";
   if (isImp) {
     var sel = $("myMember");
     sel.innerHTML = "";
@@ -741,6 +746,7 @@ function showPlay(def, hash) {
   }
   buildAnswerForm();
   restoreDraft();
+  refreshPerTargetButtons();
   window.scrollTo(0, 0);
 }
 function myTargets() {
@@ -816,6 +822,32 @@ function myName() {
   if (currentDef.mode === "impression") return $("myMember").value;
   return $("myName").value.trim();
 }
+function countFilledForTarget(answers, images, t) {
+  var n = 0;
+  for (var ci = 0; ci < 9; ci++) {
+    var txt = answers[ci] && typeof answers[ci] === "object" ? answers[ci][t] : "";
+    var img = images && images[ci] && typeof images[ci] === "object" ? images[ci][t] : null;
+    if (slotFilled(txt, img)) n++;
+  }
+  return n;
+}
+function refreshPerTargetButtons() {
+  var box = $("perTargetBox");
+  if (!box) return;
+  if (!currentDef || currentDef.mode !== "impression" || !myName()) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  var answers = collectAnswers();
+  var wrap = $("perTargetBtns");
+  wrap.innerHTML = "";
+  myTargets().forEach(function (t) {
+    var filled = countFilledForTarget(answers, slotImages, t);
+    var b = el("button", "btn sub", "💌 " + t + "さんへの画像を作る（" + filled + "/9）");
+    b.type = "button";
+    b.disabled = filled < 9;
+    b.addEventListener("click", function () { generateForTargets([t], b); });
+    wrap.appendChild(b);
+  });
+}
 function saveDraft() {
   var payload = serializeDraft(myName(), collectAnswers(), slotImages);
   try {
@@ -829,6 +861,7 @@ function saveDraft() {
       setMsg("playMsg", "下書きに画像は保存できなかったよ（容量オーバーかも）。この画面を開いている間は、そのまま画像を作れるよ", "");
     }
   }
+  refreshPerTargetButtons();
 }
 function restoreDraft() {
   var raw = null;
@@ -1494,6 +1527,33 @@ function shareImage(item) {
   var file = new File([item.blob], item.fileName, { type: "image/png" });
   navigator.share({ files: [file] }).catch(function () { /* キャンセル時は何もしない */ });
 }
+function buildTargetJob(t, answers, name) {
+  var perTarget = answers.map(function (cellObj) { return cellObj[t] || ""; });
+  var perImages = answers.map(function (_, ci) {
+    return (slotImages[ci] && typeof slotImages[ci] === "object" && slotImages[ci][t]) || null;
+  });
+  var label = "💌 " + t + "さんへの印象";
+  var fileName = safeFileName(APP_NAME + "_" + t + "さんへの印象_" + name) + ".png";
+  return drawAnswerImage({
+    title: t + "さんへの印象",
+    chipText: "♡ " + name + "さん",
+    chipColor: colorForNameIn(currentDef.members, name),
+    topics: currentDef.topics,
+    answers: perTarget,
+    images: perImages
+  }).then(function (canvas) { return { canvas: canvas, label: label, fileName: fileName }; });
+}
+function generateForTargets(targets, btn) {
+  var name = myName();
+  if (!name) { setMsg("playMsg", "先に自分の名前を選んでね", "err"); return; }
+  var answers = collectAnswers();
+  saveDraft();
+  if (btn) btn.disabled = true;
+  $("makeImageBtn").disabled = true;
+  setMsg("playMsg", "画像を作っているよ…", "");
+  var jobs = targets.map(function (t) { return buildTargetJob(t, answers, name); });
+  finishGenerateJobs(jobs, btn);
+}
 function onMakeImage() {
   var name = myName();
   if (!name) {
@@ -1503,7 +1563,9 @@ function onMakeImage() {
   var answers = collectAnswers();
   var missing = countMissing(answers, slotImages);
   if (missing) {
-    setMsg("playMsg", "あと" + missing + "件、答えが空だよ。全部入れてから画像を作ってね", "err");
+    setMsg("playMsg", currentDef.mode === "impression"
+      ? "全部作るには、あと" + missing + "件。1人分がそろえば、下のボタンからその人の画像だけ先に作れるよ"
+      : "あと" + missing + "件、答えが空だよ。全部入れてから画像を作ってね", "err");
     return;
   }
   saveDraft();
@@ -1512,22 +1574,9 @@ function onMakeImage() {
   setMsg("playMsg", "画像を作っているよ…", "");
   var jobs = [];
   if (currentDef.mode === "impression") {
-    myTargets().forEach(function (t) {
-      var perTarget = answers.map(function (cellObj) { return cellObj[t] || ""; });
-      var perImages = answers.map(function (_, ci) {
-        return (slotImages[ci] && typeof slotImages[ci] === "object" && slotImages[ci][t]) || null;
-      });
-      var label = "💌 " + t + "さんへの印象";
-      var fileName = safeFileName(APP_NAME + "_" + t + "さんへの印象_" + name) + ".png";
-      jobs.push(drawAnswerImage({
-        title: t + "さんへの印象",
-        chipText: "♡ " + name + "さん",
-        chipColor: colorForNameIn(currentDef.members, name),
-        topics: currentDef.topics,
-        answers: perTarget,
-        images: perImages
-      }).then(function (canvas) { return { canvas: canvas, label: label, fileName: fileName }; }));
-    });
+    jobs = myTargets().map(function (t) { return buildTargetJob(t, answers, name); });
+    finishGenerateJobs(jobs, btn);
+    return;
   } else {
     var selfLabel = "🖼 " + name + "さんの答え";
     var selfFile = safeFileName(APP_NAME + "_" + name + "さんの答え") + ".png";
@@ -1540,12 +1589,15 @@ function onMakeImage() {
       images: slotImages.slice()
     }).then(function (canvas) { return { canvas: canvas, label: selfLabel, fileName: selfFile }; }));
   }
+  finishGenerateJobs(jobs, btn);
+}
+function finishGenerateJobs(jobs, btn) {
   Promise.all(jobs).then(function (items) {
     return Promise.all(items.map(function (j) {
       return canvasToBlobP(j.canvas).then(function (blob) { j.blob = blob; return j; });
     }));
   }).then(function (items) {
-    generatedImages = items.map(function (j) {
+    var fresh = items.map(function (j) {
       var blob = j.blob;
       var canShare = false;
       try {
@@ -1556,12 +1608,18 @@ function onMakeImage() {
         url: URL.createObjectURL(blob), canShare: canShare
       };
     });
+    // 同じファイル名の古い生成結果は新しいものに差し替える（1人分ずつ作っても重複しない）
+    var freshNames = {};
+    fresh.forEach(function (f) { freshNames[f.fileName] = true; });
+    generatedImages = generatedImages.filter(function (g) { return !freshNames[g.fileName]; }).concat(fresh);
     renderImageResults();
-    setMsg("playMsg", "画像ができたよ！保存して、合図で一斉に送ってね", "ok");
+    setMsg("playMsg", "画像ができたよ！保存して送ってね", "ok");
   }).catch(function () {
     setMsg("playMsg", "画像の作成に失敗しちゃった。もう一度試してね", "err");
   }).then(function () {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
+    $("makeImageBtn").disabled = false;
+    refreshPerTargetButtons();
   });
 }
 
@@ -1591,7 +1649,7 @@ function init() {
     window.scrollTo(0, 0);
   });
 
-  var m = location.hash.match(/#g=([A-Za-z0-9_-]+)/);
+  var m = location.hash.match(/#g=([A-Za-z0-9_.-]+)/);
   if (m) {
     try {
       var def = decodeGameDef(m[1]);
