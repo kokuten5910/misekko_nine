@@ -51,6 +51,11 @@
   .btn.sub { background: #fff; color: #6E6785; border: 2px solid #DDD6FE; box-shadow: 0 4px 0 #E3DEF6; font-size: 14px; padding: 10px; }
   .btn.sub:active { box-shadow: 0 2px 0 #E3DEF6; }
   .btn:disabled { opacity: .45; box-shadow: none; }
+  .btn.sub.active { background: #FFD6E8; border-color: #E58BB1; color: #4A4458; font-weight: 700; }
+  .person-block { grid-column: 1 / -1; background: #fff; border: 2px solid #EFEAF9; border-radius: 20px; padding: 14px; }
+  .person-block .p-head { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 10px; }
+  .layout-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
+  .layout-row .btn { flex: 1; margin-top: 0; min-width: 150px; }
   .msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
   .msg.err { color: #D65D7A; }
   .msg.ok { color: #3E9B7F; }
@@ -231,6 +236,13 @@
         <select id="myMember"></select>
       </div>
       <label class="lbl" id="answerLabel">9つのお題に答えてね</label>
+      <div id="layoutBox" class="hidden">
+        <div class="note">書き方は好きな方を選べるよ</div>
+        <div class="layout-row">
+          <button type="button" class="btn sub" id="layoutTopicBtn">お題ごと<br><span style="font-weight:400;font-size:12px;">1つのお題に全員分を書く</span></button>
+          <button type="button" class="btn sub" id="layoutPersonBtn">人ごと<br><span style="font-weight:400;font-size:12px;">1人ずつ9件まとめて書く</span></button>
+        </div>
+      </div>
       <div class="grid9" id="myGrid"></div>
       <button class="btn" id="makeImageBtn">画像を作る</button>
       <div id="perTargetBox" class="hidden">
@@ -755,6 +767,18 @@ function myTargets() {
   if (!me) return [];
   return currentDef.members.filter(function (m) { return m !== me; });
 }
+var inputLayout = "topic"; // 印象モードの書き方: "topic"=お題ごと / "person"=人ごと
+function makeAnswerInput(i, t, placeholder) {
+  var input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 50;
+  input.placeholder = placeholder;
+  input.setAttribute("data-cell", i);
+  if (t) input.setAttribute("data-target", t);
+  input.addEventListener("input", saveDraft);
+  addPasteHandler(input, i, t || null);
+  return input;
+}
 function buildAnswerForm() {
   var grid = $("myGrid");
   grid.innerHTML = "";
@@ -762,6 +786,35 @@ function buildAnswerForm() {
   slotUi = {};
   var targets = myTargets();
   var isImp = currentDef.mode === "impression";
+  $("layoutBox").classList.toggle("hidden", !isImp);
+  updateLayoutButtons();
+  if (isImp && inputLayout === "person") {
+    if (!targets.length) {
+      var noteCell = el("div", "person-block");
+      noteCell.appendChild(el("div", "note", "先に自分の名前を選んでね"));
+      grid.appendChild(noteCell);
+      return;
+    }
+    targets.forEach(function (t) {
+      var block = el("div", "person-block");
+      var head = el("div", "p-head");
+      var dot = el("span", "target-dot", t.charAt(0));
+      dot.style.background = colorForNameIn(currentDef.members, t);
+      head.appendChild(dot);
+      head.appendChild(el("span", null, t + "さんへの回答"));
+      block.appendChild(head);
+      currentDef.topics.forEach(function (topic, i) {
+        var wrap = el("div", "target-input");
+        wrap.appendChild(el("div", "topic", topic));
+        wrap.appendChild(makeAnswerInput(i, t, t + "さんへの答え"));
+        wrap.appendChild(buildImageSlot(i, t));
+        addDropZone(wrap, i, t);
+        block.appendChild(wrap);
+      });
+      grid.appendChild(block);
+    });
+    return;
+  }
   currentDef.topics.forEach(function (topic, i) {
     var cell = el("div", "topic-cell");
     cell.appendChild(el("div", "topic", topic));
@@ -777,33 +830,44 @@ function buildAnswerForm() {
         head.appendChild(dot);
         head.appendChild(el("span", null, t + "さんについて"));
         wrap.appendChild(head);
-        var input = document.createElement("input");
-        input.type = "text";
-        input.maxLength = 50;
-        input.placeholder = t + "さんへの答え";
-        input.setAttribute("data-cell", i);
-        input.setAttribute("data-target", t);
-        input.addEventListener("input", saveDraft);
-        addPasteHandler(input, i, t);
-        wrap.appendChild(input);
+        wrap.appendChild(makeAnswerInput(i, t, t + "さんへの答え"));
         wrap.appendChild(buildImageSlot(i, t));
         addDropZone(wrap, i, t);
         cell.appendChild(wrap);
       });
     } else {
-      var input = document.createElement("input");
-      input.type = "text";
-      input.maxLength = 50;
-      input.placeholder = "あなたの答え";
-      input.setAttribute("data-cell", i);
-      input.addEventListener("input", saveDraft);
-      addPasteHandler(input, i, null);
-      cell.appendChild(input);
+      cell.appendChild(makeAnswerInput(i, null, "あなたの答え"));
       cell.appendChild(buildImageSlot(i, null));
       addDropZone(cell, i, null);
     }
     grid.appendChild(cell);
   });
+}
+function updateLayoutButtons() {
+  $("layoutTopicBtn").classList.toggle("active", inputLayout === "topic");
+  $("layoutPersonBtn").classList.toggle("active", inputLayout === "person");
+}
+function applyAnswersToForm(answers) {
+  if (!Array.isArray(answers)) return;
+  $("myGrid").querySelectorAll("input[data-cell]").forEach(function (input) {
+    var i = Number(input.getAttribute("data-cell"));
+    var t = input.getAttribute("data-target");
+    var cellVal = answers[i];
+    if (t) { if (cellVal && typeof cellVal === "object" && cellVal[t]) input.value = cellVal[t]; }
+    else if (typeof cellVal === "string" && cellVal) input.value = cellVal;
+  });
+}
+function setLayout(layout) {
+  if (layout === inputLayout || !currentDef || currentDef.mode !== "impression") return;
+  var answers = collectAnswers();
+  var images = slotImages;
+  inputLayout = layout;
+  try { localStorage.setItem("misekko_img_layout", layout); } catch (e) {}
+  buildAnswerForm();
+  applyAnswersToForm(answers);
+  slotImages = images;
+  refreshAllSlotImages();
+  refreshPerTargetButtons();
 }
 function draftKey() { return "misekko_img_draft_" + currentHash; }
 function collectAnswers() {
@@ -1640,6 +1704,9 @@ function init() {
     if (currentDef) showPlay(currentDef, currentHash);
   });
   $("makeImageBtn").addEventListener("click", onMakeImage);
+  try { if (localStorage.getItem("misekko_img_layout") === "person") inputLayout = "person"; } catch (e) {}
+  $("layoutTopicBtn").addEventListener("click", function () { setLayout("topic"); });
+  $("layoutPersonBtn").addEventListener("click", function () { setLayout("person"); });
   $("myName").addEventListener("input", saveDraft);
   $("backHost").addEventListener("click", function (e) {
     e.preventDefault();
